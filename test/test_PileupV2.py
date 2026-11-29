@@ -21,6 +21,8 @@ from MACS3.Signal.PileupV2 import (mapping_function_always_1,
                                    pileup_from_LRC,
                                    pileup_from_LRC_as_list,
                                    pileup_from_LRC_centers_as_list,
+                                   pileup_LRC_as_list_equal,
+                                   pileup_LRC_centers_as_list_equal,
                                    pileup_from_PN)
 
 INT32_MAX = 2**31 - 1
@@ -480,3 +482,58 @@ def test_pileup_from_PN_counts_past_float32_integers():
     assert_pv_equal(pileup_from_PN(plus, minus, 100),
                     ([100, 200, 1000, 1100],
                      [0.0, float(np.float32(2 * half)), 0.0, 2.0]))
+
+
+# ------------------------------------
+# the integer sweeps for ranges of one count, at any depth
+# ------------------------------------
+# With one count for every range the pileup comes from plain int32 sorts
+# and an integer sum. It is the same list the weighted sweep returns,
+# also where the sum passes 2^24.
+
+def equal_deep_lrc(n, spread=7):
+    """``n`` ranges of count 65535, 100 bp long, starting within
+    ``spread`` bp of 5100."""
+    arr = np.zeros(n, dtype=LRC_DTYPE)
+    arr['l'] = 5100 + (np.arange(n) * 3) % spread
+    arr['r'] = arr['l'] + 100
+    arr['c'] = 65535
+    return arr
+
+
+@pytest.mark.parametrize("n", [4, 256, 257, 300])
+@pytest.mark.parametrize("left_sorted", [False, True])
+@pytest.mark.parametrize("scale, baseline", [(1.0, 0.0), (0.5, 0.25)])
+def test_pileup_LRC_as_list_equal_at_any_depth(n, left_sorted, scale,
+                                               baseline):
+    lrc = equal_deep_lrc(n)
+    if left_sorted:
+        lrc = lrc[np.argsort(lrc['l'], kind="stable")]
+    assert (n * 65535 > 2**24) == (n > 256)
+    result = pileup_LRC_as_list_equal(lrc, scale, baseline, left_sorted)
+    assert result is not None
+    assert_list_equal(result,
+                      pileup_from_LRC_as_list(lrc, scale, baseline,
+                                              left_sorted=left_sorted))
+    if scale == 1.0:
+        assert_list_equal(result, ref_pileup(lrc['l'], lrc['r'], lrc['c']))
+
+
+@pytest.mark.parametrize("n", [4, 128, 129, 300])
+@pytest.mark.parametrize("d", [200, 1000, 10000])
+@pytest.mark.parametrize("scale, baseline", [(1.0, 0.0), (0.01, 0.5)])
+def test_pileup_LRC_centers_as_list_equal_at_any_depth(n, d, scale,
+                                                       baseline):
+    lrc = equal_deep_lrc(n)
+    assert (2 * n * 65535 > 2**24) == (n > 128)
+    result = pileup_LRC_centers_as_list_equal(lrc, d, scale, baseline)
+    assert result is not None
+    assert_list_equal(result,
+                      pileup_from_LRC_centers_as_list(lrc, d, scale,
+                                                      baseline))
+    if scale == 1.0:
+        starts = (np.concatenate((lrc['l'], lrc['r'])).astype(np.int64)
+                  - d // 2)
+        assert_list_equal(result,
+                          ref_pileup(starts, starts + d,
+                                     np.concatenate((lrc['c'], lrc['c']))))

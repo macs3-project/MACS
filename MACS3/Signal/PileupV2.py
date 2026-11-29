@@ -590,10 +590,6 @@ def make_PV_from_LRC(LRC_array: cnp.ndarray,
     return PV
 
 
-# the largest magnitude up to which a float32 holds every integer
-F32_EXACT = cython.declare(cython.longlong, 16777216)
-
-
 @cython.cfunc
 @cython.boundscheck(False)
 @cython.wraparound(False)
@@ -612,10 +608,11 @@ def sweep_equal_weights_as_list(s_ptr: cython.pointer(cython.int),
     ends ``e_ptr[0:le]``, writing the same (p, v) points to
     ``ret_p_ptr`` and ``ret_v_ptr`` and returning their number.
 
-    The running sum is kept as an integer. The caller makes sure that
-    (ls + le) * w is at most 2^24, so every float32 sum
-    `_pileup_sorted_weighted_as_list` makes on the way is exact, and
-    the float32 of the integer sum is the value it holds.
+    The running sum is kept as an integer.
+    `_pileup_sorted_weighted_as_list` sums the same integers in a
+    double, which is exact up to 2^53, and rounds the sum to float32
+    where this sweep does, so the two write the same values up to that
+    sum.
     """
     p: cython.int
     pre_p: cython.int = 0
@@ -719,19 +716,17 @@ def pileup_LRC_as_list_equal(LRC_array: cnp.ndarray,
     positions matter: the starts are taken as they are when
     ``left_sorted`` (as `pileup_from_LRC_as_list` takes them) and
     sorted otherwise, and the ends are sorted. Returns None when the
-    array is empty or not one of LRC_DTYPE, its counts differ, its
-    total weight is above 2^24, or `pileup_from_LRC_as_list` would
-    raise; the caller then runs `pileup_from_LRC_as_list`."""
-    n: cython.Py_ssize_t
+    array is empty or not one of LRC_DTYPE, its counts differ, or
+    `pileup_from_LRC_as_list` would raise; the caller then runs
+    `pileup_from_LRC_as_list`."""
     w: cython.long
     starts: cnp.ndarray
     ends: cnp.ndarray
 
     if LRC_array.dtype != LRC_DTYPE:
         return None
-    n = LRC_array.shape[0]
     w = equal_count(LRC_array)
-    if w < 0 or n * w > F32_EXACT:
+    if w < 0:
         return None
     starts = np.ascontiguousarray(LRC_array['l'])
     if left_sorted and not starts.flags.owndata:
@@ -755,9 +750,9 @@ def pileup_LRC_centers_as_list_equal(LRC_array: cnp.ndarray,
     right ends minus d // 2, sorted; the ends are the sorted starts
     plus d, which are the sorted ends unless one of them wraps around
     int32 (then they are sorted on their own). Returns None when the
-    array is empty or not one of LRC_DTYPE, its counts differ, ``d`` is
-    not an int32, or its total weight, twice the counts, is above
-    2^24; the caller then runs `pileup_from_LRC_centers_as_list`."""
+    array is empty or not one of LRC_DTYPE, its counts differ, or ``d``
+    is not an int32; the caller then runs
+    `pileup_from_LRC_centers_as_list`."""
     n: cython.Py_ssize_t
     n2: cython.Py_ssize_t
     w: cython.long
@@ -771,7 +766,7 @@ def pileup_LRC_centers_as_list_equal(LRC_array: cnp.ndarray,
         return None
     n = LRC_array.shape[0]
     w = equal_count(LRC_array)
-    if w < 0 or 2 * n * w > F32_EXACT:
+    if w < 0:
         return None
     half_d = d // 2
     n2 = 2 * n
