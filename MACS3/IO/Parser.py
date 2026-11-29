@@ -41,6 +41,7 @@ from MACS3.Utilities.Execution import resolve_execution_policy
 from MACS3.Utilities.Constants import READ_BUFFER_SIZE
 from MACS3.Signal.FixWidthTrack import FWTrack
 from MACS3.Signal.PairedEndTrack import PETrackI, PETrackII
+from MACS3.Signal.PairedEndStream import PEStream
 from MACS3.Utilities.Logger import logging
 
 logger = logging.getLogger(__name__)
@@ -817,11 +818,15 @@ class BEDPEParser(GenericParser):
                             thisline)
 
     @cython.ccall
-    def build_petrack(self):
+    def build_petrack(self, petrack=None):
         """Return a ``PETrackI`` constructed from the entire stream.
 
         The last record may omit its newline. Input with no accepted
         fragments, including empty/header-only input, raises ``ValueError``.
+
+        Args:
+            petrack: Optional empty ``PETrackI`` or ``PEStream`` to fill
+                and return in place of a new ``PETrackI``.
 
         Returns:
             PETrackI: Paired-end track populated from the input stream.
@@ -840,8 +845,9 @@ class BEDPEParser(GenericParser):
         m: cython.long = 0          # sum of fragment lengths
         tmp: bytes = b""
 
-        petrack = PETrackI(buffer_size=self.buffer_size,
-                            execution_policy=self.execution_policy)
+        if petrack is None:
+            petrack = PETrackI(buffer_size=self.buffer_size,
+                               execution_policy=self.execution_policy)
         add_loc = petrack.add_loc
 
         while True:
@@ -1561,8 +1567,12 @@ class BAMPEParser(BAMParser):
     d = cython.declare(cython.float, visibility='public')
 
     @cython.ccall
-    def build_petrack(self):
+    def build_petrack(self, petrack=None):
         """Return a ``PETrackI`` populated with inferred fragments.
+
+        Args:
+            petrack: Optional empty ``PETrackI`` or ``PEStream`` to fill
+                and return in place of a new ``PETrackI``.
 
         Returns:
             PETrackI: Paired-end track populated from BAM pairs.
@@ -1579,8 +1589,9 @@ class BAMPEParser(BAMParser):
         references: list
         rlengths: dict
 
-        petrack = PETrackI(buffer_size=self.buffer_size,
-                            execution_policy=self.execution_policy)
+        if petrack is None:
+            petrack = PETrackI(buffer_size=self.buffer_size,
+                               execution_policy=self.execution_policy)
         references, rlengths = self.get_references()
         stream = self.alignment_stream()
         # for convenience, only count valid pairs
@@ -3008,7 +3019,8 @@ class FragParser(GenericParser):
         ids, on this thread in file order, so the track is the same.
         A line this
         does not parse in C, any line when ``petrack`` is not a
-        ``PETrackII`` with a positive buffer size, and any line when
+        ``PETrackII`` or ``PEStream`` with a positive buffer size, and any
+        line when
         ``max_count`` is not None or a non-negative int, is handled by
         ``add_line`` in its place in the file.
         """
@@ -3074,7 +3086,8 @@ class FragParser(GenericParser):
 
         # as line by line: a track without add_loc fails before any read
         add_loc = petrack.add_loc
-        fast = (type(petrack) is PETrackII and petrack.buffer_size > 0 and
+        fast = (type(petrack) in (PETrackII, PEStream) and
+                petrack.buffer_size > 0 and
                 (max_count is None or
                  (type(max_count) is int and max_count >= 0)))
         if fast and max_count is not None and max_count > 0:
@@ -3374,7 +3387,7 @@ class FragParser(GenericParser):
         return total
 
     @cython.ccall
-    def build_petrack(self, max_count=0):
+    def build_petrack(self, max_count=0, petrack=None):
         """Return a ``PETrackII`` populated with fragments and barcodes.
 
         The last record may omit its newline. Empty/header-only input or
@@ -3382,6 +3395,8 @@ class FragParser(GenericParser):
 
         Args:
             max_count: Optional cap applied to per-fragment count values.
+            petrack: Optional empty ``PETrackII`` or ``PEStream`` to fill
+                and return in place of a new ``PETrackII``.
 
         Returns:
             PETrackII: Paired-end track with barcode and count metadata.
@@ -3396,8 +3411,9 @@ class FragParser(GenericParser):
         i: cython.long = 0          # number of fragments
         m: cython.long = 0          # sum of fragment lengths
 
-        petrack = PETrackII(buffer_size=self.buffer_size,
-                            execution_policy=self.execution_policy)
+        if petrack is None:
+            petrack = PETrackII(buffer_size=self.buffer_size,
+                                execution_policy=self.execution_policy)
         try:
             i = self.load_petrack(petrack, max_count, cython.address(m))
         finally:

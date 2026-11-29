@@ -12,6 +12,8 @@ the distribution).
 # ------------------------------------
 
 import sys
+from contextlib import ExitStack
+from math import ceil
 from time import strftime
 import tempfile
 
@@ -26,6 +28,7 @@ from MACS3.Utilities.OptValidator import opt_validate_callpeak
 from MACS3.Signal.Prob import binomial_cdf_inv
 from MACS3.Signal.PeakModel import PeakModel, NotEnoughPairsException
 from MACS3.Signal.PeakDetect import PeakDetect
+from MACS3.Signal.PairedEndStream import PEStream, NotGroupedError
 from MACS3.IO.OutputWriter import model2r_script
 
 # ------------------------------------
@@ -46,14 +49,19 @@ def run(args):
     # Parse options...
     options = opt_validate_callpeak(args)
     try:
-        _run(options)
+        # the temporary files of a stream are removed when the run ends,
+        # also when it ends with an error
+        with ExitStack() as cleanup:
+            _run(options, cleanup)
     except ValueError as exc:
         options.error("%s", exc)
         sys.exit(1)
 
 
-def _run(options):
-    """Run with validated command-line options."""
+def _run(options, cleanup):
+    """Run with validated command-line options. ``cleanup`` is the
+    ``ExitStack`` that removes what the run leaves in the temporary
+    directory."""
     options.info(options.execution_policy.describe())
     options.debug("CPU limits: %s; detection notes: %s",
                   options.execution_policy.availability.limits,
@@ -77,7 +85,10 @@ def _run(options):
     # 1 Read tag files
     info("#1 read %s files...", tag)
     if options.PE_MODE:
-        (treat, control) = load_frag_files_options(options)
+        # one chromosome at a time when the input and the options allow
+        # it, otherwise every fragment in memory
+        (treat, control) = (load_frag_streams(options, cleanup) or
+                            load_frag_files_options(options))
     else:
         (treat, control) = load_tag_files_options(options)
     require_nonempty_track(treat, options.format, "treatment")
@@ -404,6 +415,116 @@ def load_frag_files_options(options):
         control.finalize()
     else:
         control = None
+    options.info("#1 mean fragment size is determined as %.1f bp from treatment" % options.tsize)
+    if control is not None:
+        options.info("#1 note: mean fragment size in control is %.1f bp -- value ignored" % control_d)
+    return (treat, control)
+
+
+def stream_windows(options, treat):
+    """The window widths PeakDetect will ask of a paired-end control
+    read after ``treat``, in its order: the fragment size, ``--slocal``
+    and ``--llocal``, the last two raised to the mean fragment length of
+    the treatment, after its duplicate cap, where they are below it."""
+    if options.nolambda:
+        return []
+    d = treat.kept_average_template_length
+    slocal = options.smalllocal
+    llocal = options.largelocal
+    if slocal and slocal < d:
+        slocal = ceil(d)
+    if llocal and llocal < d:
+        llocal = ceil(d)
+    windows = [options.tsize]
+    if slocal:
+        windows.append(slocal)
+    if llocal and llocal > slocal:
+        windows.append(llocal)
+    return windows
+
+
+def load_frag_stream(options, filename, treatment, windows, cleanup):
+    """Read one paired-end file chromosome by chromosome into a
+    ``PEStream``; returns it and the mean fragment size of the file.
+    ``cleanup`` destroys the stream when the run ends."""
+    parser = options.parser(filename, buffer_size=options.buffer_size,
+                            execution_policy=options.execution_policy)
+    stream = PEStream(
+        options.format == "FRAG", windows,
+        max_dup=(-1 if options.keepduplicates == "all"
+                 else int(options.keepduplicates)),
+        buffer_size=options.buffer_size,
+        reference_lengths=(parser.get_references()[1]
+                           if options.format == "BAMPE" else None),
+        treatment=treatment, execution_policy=options.execution_policy)
+    cleanup.callback(stream.destroy)
+    try:
+        if options.format == "FRAG" and options.maxcount:
+            parser.build_petrack(max_count=options.maxcount, petrack=stream)
+        else:
+            parser.build_petrack(petrack=stream)
+        stream.finalize()
+    except BaseException:
+        # at once, not at the end of the run: a file that is not grouped
+        # by chromosome is read again into a track
+        stream.destroy()
+        raise
+    return stream, parser.d
+
+
+def load_frag_streams(options, cleanup):
+    """What ``load_frag_files_options`` does, with each file taken one
+    chromosome at a time (``PEStream``), so that only the fragments of
+    the chromosomes in work are in memory. Each stream is destroyed
+    when ``cleanup``, an ``ExitStack``, is closed.
+
+    Returns None, for the caller to use ``load_frag_files_options``, when
+    the options need every fragment at once: several files for the
+    treatment or the control, ``--keep-dup auto``, ``--down-sample`` or
+    barcode selection. Also when the treatment turns out not to be
+    grouped by chromosome; it is then read a second time. A control
+    that is not grouped by chromosome is read a second time into a
+    track, beside the treatment's stream.
+    """
+    validate_execution_options(options)
+    if (len(options.tfile) > 1 or (options.cfile and len(options.cfile) > 1)
+            or options.keepduplicates == "auto" or options.downsample
+            or (options.format == "FRAG" and options.barcodefile)):
+        return None
+    options.info("#1 read treatment fragments...")
+    if options.cfile or options.nolambda or not options.largelocal:
+        windows = []
+    else:
+        # without a control the treatment gives its own local lambda
+        windows = [options.largelocal]
+    try:
+        treat, options.tsize = load_frag_stream(options, options.tfile[0],
+                                                True, windows, cleanup)
+    except NotGroupedError as error:
+        options.info("#1 the treatment is not grouped by chromosome (%s); "
+                     "reading every fragment into memory" % error)
+        return None
+    control = None
+    if options.cfile:
+        options.info("#1.2 read input fragments...")
+        try:
+            control, control_d = load_frag_stream(
+                options, options.cfile[0], False,
+                stream_windows(options, treat), cleanup)
+        except NotGroupedError as error:
+            options.info("#1.2 the control is not grouped by chromosome "
+                         "(%s); reading its fragments into memory" % error)
+            cp = options.parser(options.cfile[0],
+                                buffer_size=options.buffer_size,
+                                execution_policy=options.execution_policy)
+            if options.format == "FRAG" and options.maxcount:
+                control = cp.build_petrack(max_count=options.maxcount)
+            else:
+                control = cp.build_petrack()
+            control.finalize()
+            control_d = cp.d
+    options.info("#1 taken one chromosome at a time; the pileups wait in %s"
+                 % tempfile.gettempdir())
     options.info("#1 mean fragment size is determined as %.1f bp from treatment" % options.tsize)
     if control is not None:
         options.info("#1 note: mean fragment size in control is %.1f bp -- value ignored" % control_d)
