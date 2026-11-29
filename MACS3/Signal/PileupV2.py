@@ -280,33 +280,35 @@ def _pileup_sorted_weighted_as_list(start_poss: cnp.ndarray,
     ret_p_ptr = cython.cast(cython.pointer(cython.int), ret_p.data)
     ret_v_ptr = cython.cast(cython.pointer(cython.float), ret_v.data)
 
-    while i_s < ls or i_e < le:
-        if i_s < ls and (i_e >= le or start_ptr[i_s] < end_ptr[i_e]):
-            p = start_ptr[i_s]
-        elif i_e < le and (i_s >= ls or end_ptr[i_e] < start_ptr[i_s]):
-            p = end_ptr[i_e]
-        else:
-            p = start_ptr[i_s]
-
-        if p != pre_p:
-            scaled_z = z * scale_factor
-            if scaled_z < baseline_value:
-                scaled_z = baseline_value
-            if scaled_z == pre_z:
-                ret_p_ptr[c-1] = p
+    # the sweep reads and writes C arrays only: other threads may run
+    with cython.nogil:
+        while i_s < ls or i_e < le:
+            if i_s < ls and (i_e >= le or start_ptr[i_s] < end_ptr[i_e]):
+                p = start_ptr[i_s]
+            elif i_e < le and (i_s >= ls or end_ptr[i_e] < start_ptr[i_s]):
+                p = end_ptr[i_e]
             else:
-                ret_p_ptr[c] = p
-                ret_v_ptr[c] = scaled_z
-                c += 1
-                pre_z = scaled_z
-            pre_p = p
+                p = start_ptr[i_s]
 
-        while i_s < ls and start_ptr[i_s] == p:
-            z += start_w_ptr[i_s]
-            i_s += 1
-        while i_e < le and end_ptr[i_e] == p:
-            z -= end_w_ptr[i_e]
-            i_e += 1
+            if p != pre_p:
+                scaled_z = z * scale_factor
+                if scaled_z < baseline_value:
+                    scaled_z = baseline_value
+                if scaled_z == pre_z:
+                    ret_p_ptr[c-1] = p
+                else:
+                    ret_p_ptr[c] = p
+                    ret_v_ptr[c] = scaled_z
+                    c += 1
+                    pre_z = scaled_z
+                pre_p = p
+
+            while i_s < ls and start_ptr[i_s] == p:
+                z += start_w_ptr[i_s]
+                i_s += 1
+            while i_e < le and end_ptr[i_e] == p:
+                z -= end_w_ptr[i_e]
+                i_e += 1
 
     ret_p.resize(c, refcheck=False)
     ret_v.resize(c, refcheck=False)
@@ -381,69 +383,71 @@ def _pileup_sorted_unit_as_list(start_poss: cnp.ndarray,
     ret_p_ptr = cython.cast(cython.pointer(cython.int), ret_p.data)
     ret_v_ptr = cython.cast(cython.pointer(cython.float), ret_v.data)
 
-    pre_p = start_ptr[0] if start_ptr[0] < end_ptr[0] else end_ptr[0]
-    if pre_p != 0:
-        ret_p_ptr[0] = pre_p
-        value = 0.0
-        if value < baseline_value:
-            value = baseline_value
-        ret_v_ptr[0] = value
-        ret_p_ptr += 1
-        ret_v_ptr += 1
-        I += 1
+    # the sweep reads and writes C arrays only: other threads may run
+    with cython.nogil:
+        pre_p = start_ptr[0] if start_ptr[0] < end_ptr[0] else end_ptr[0]
+        if pre_p != 0:
+            ret_p_ptr[0] = pre_p
+            value = 0.0
+            if value < baseline_value:
+                value = baseline_value
+            ret_v_ptr[0] = value
+            ret_p_ptr += 1
+            ret_v_ptr += 1
+            I += 1
 
-    while i_s < ls and i_e < le:
-        if start_ptr[0] < end_ptr[0]:
-            p = start_ptr[0]
-            if p != pre_p:
-                ret_p_ptr[0] = p
-                value = pileup * scale_factor
-                if value < baseline_value:
-                    value = baseline_value
-                ret_v_ptr[0] = value
-                ret_p_ptr += 1
-                ret_v_ptr += 1
-                I += 1
-                pre_p = p
-            pileup += 1
-            i_s += 1
-            start_ptr += 1
-        elif start_ptr[0] > end_ptr[0]:
-            p = end_ptr[0]
-            if p != pre_p:
-                ret_p_ptr[0] = p
-                value = pileup * scale_factor
-                if value < baseline_value:
-                    value = baseline_value
-                ret_v_ptr[0] = value
-                ret_p_ptr += 1
-                ret_v_ptr += 1
-                I += 1
-                pre_p = p
-            pileup -= 1
-            i_e += 1
-            end_ptr += 1
-        else:
-            i_s += 1
-            i_e += 1
-            start_ptr += 1
-            end_ptr += 1
+        while i_s < ls and i_e < le:
+            if start_ptr[0] < end_ptr[0]:
+                p = start_ptr[0]
+                if p != pre_p:
+                    ret_p_ptr[0] = p
+                    value = pileup * scale_factor
+                    if value < baseline_value:
+                        value = baseline_value
+                    ret_v_ptr[0] = value
+                    ret_p_ptr += 1
+                    ret_v_ptr += 1
+                    I += 1
+                    pre_p = p
+                pileup += 1
+                i_s += 1
+                start_ptr += 1
+            elif start_ptr[0] > end_ptr[0]:
+                p = end_ptr[0]
+                if p != pre_p:
+                    ret_p_ptr[0] = p
+                    value = pileup * scale_factor
+                    if value < baseline_value:
+                        value = baseline_value
+                    ret_v_ptr[0] = value
+                    ret_p_ptr += 1
+                    ret_v_ptr += 1
+                    I += 1
+                    pre_p = p
+                pileup -= 1
+                i_e += 1
+                end_ptr += 1
+            else:
+                i_s += 1
+                i_e += 1
+                start_ptr += 1
+                end_ptr += 1
 
-    if i_e < le:
-        for i in range(i_e, le):
-            p = end_ptr[0]
-            if p != pre_p:
-                ret_p_ptr[0] = p
-                value = pileup * scale_factor
-                if value < baseline_value:
-                    value = baseline_value
-                ret_v_ptr[0] = value
-                ret_p_ptr += 1
-                ret_v_ptr += 1
-                I += 1
-                pre_p = p
-            pileup -= 1
-            end_ptr += 1
+        if i_e < le:
+            for i in range(i_e, le):
+                p = end_ptr[0]
+                if p != pre_p:
+                    ret_p_ptr[0] = p
+                    value = pileup * scale_factor
+                    if value < baseline_value:
+                        value = baseline_value
+                    ret_v_ptr[0] = value
+                    ret_p_ptr += 1
+                    ret_v_ptr += 1
+                    I += 1
+                    pre_p = p
+                pileup -= 1
+                end_ptr += 1
 
     ret_p.resize(I, refcheck=False)
     ret_v.resize(I, refcheck=False)
@@ -590,6 +594,7 @@ F32_EXACT = cython.declare(cython.longlong, 16777216)
 @cython.boundscheck(False)
 @cython.wraparound(False)
 @cython.exceptval(check=False)
+@cython.nogil
 def sweep_equal_weights_as_list(s_ptr: cython.pointer(cython.int),
                                 ls: cython.Py_ssize_t,
                                 e_ptr: cython.pointer(cython.int),
@@ -686,15 +691,21 @@ def sweep_to_list(starts: cnp.ndarray, ends: cnp.ndarray,
     ls: cython.Py_ssize_t = starts.shape[0]
     le: cython.Py_ssize_t = ends.shape[0]
     c: cython.Py_ssize_t
+    s_ptr: cython.pointer(cython.int)
+    e_ptr: cython.pointer(cython.int)
+    ret_p_ptr: cython.pointer(cython.int)
+    ret_v_ptr: cython.pointer(cython.float)
 
     ret_p = np.zeros(shape=ls + le, dtype="i4")
     ret_v = np.zeros(shape=ls + le, dtype="f4")
-    c = sweep_equal_weights_as_list(
-        cython.cast(cython.pointer(cython.int), starts.data), ls,
-        cython.cast(cython.pointer(cython.int), ends.data), le,
-        w, scale_factor, baseline_value,
-        cython.cast(cython.pointer(cython.int), ret_p.data),
-        cython.cast(cython.pointer(cython.float), ret_v.data))
+    s_ptr = cython.cast(cython.pointer(cython.int), starts.data)
+    e_ptr = cython.cast(cython.pointer(cython.int), ends.data)
+    ret_p_ptr = cython.cast(cython.pointer(cython.int), ret_p.data)
+    ret_v_ptr = cython.cast(cython.pointer(cython.float), ret_v.data)
+    with cython.nogil:
+        c = sweep_equal_weights_as_list(s_ptr, ls, e_ptr, le,
+                                        w, scale_factor, baseline_value,
+                                        ret_p_ptr, ret_v_ptr)
     ret_p.resize(c, refcheck=False)
     ret_v.resize(c, refcheck=False)
     return [ret_p, ret_v]
