@@ -38,6 +38,11 @@ function to 'compare two tracks':
   ChIP signals from two different conditions (differential binding)
 - `max` Maximum value between the two tracks.
 
+For `ppois` and `qpois`, the treatment pileup plus pseudocount must be
+nonnegative and fit in a signed 32-bit integer after truncation. The control
+pileup plus pseudocount must be positive. If the command reports an invalid
+interval, check its input values and the normalization and pseudocount settings.
+
 ## Command Line Options
 
 Here is a brief description of the command line options for `bdgcmp` :

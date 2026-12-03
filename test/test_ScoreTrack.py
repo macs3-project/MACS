@@ -569,6 +569,14 @@ def test_ScoreTrackII_score_p(pseudocount):
     assert column(s, 3) == pytest.approx(expected, abs=1e-4)
 
 
+@pytest.mark.parametrize("method", ["p", "q"])
+@pytest.mark.parametrize("treatment", [3e9, -1])
+def test_ScoreTrackII_poisson_reports_invalid_pileup(method, treatment):
+    s = make_st([(10, treatment, 1)], pseudocount=0)
+    with pytest.raises(ValueError, match="treatment pileup .*chrY:0-10"):
+        s.change_score_method(ord(method))
+
+
 @pytest.mark.parametrize("from_p", [False, True])
 def test_ScoreTrackII_score_q(from_p):
     s = make_st(SCORE_ROWS)

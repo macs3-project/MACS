@@ -31,6 +31,7 @@ from cython.cimports.cpython import bool
 # ------------------------------------
 # C lib
 # ------------------------------------
+from cython.cimports.libc.limits import INT_MAX
 from cython.cimports.libc.math import (log10,
                                        log)
 from cython.cimports.libc.string import memcpy
@@ -439,6 +440,8 @@ class ScoreTrackII:
         prev_pos: cython.long
         chrom: bytes
 
+        observed: cython.double
+
         for chrom in sorted(self.data.keys()):
             prev_pos = 0
             pos = self.data[chrom][0]
@@ -447,8 +450,14 @@ class ScoreTrackII:
             v = self.data[chrom][3]
             ln = self.datalength[chrom]
             for i in range(ln):
-                v[i] = get_pscore(cython.cast(cython.int,
-                                              (p[i] + self.pseudocount)),
+                observed = p[i] + self.pseudocount
+                if not 0 <= observed < cython.cast(cython.double, INT_MAX) + 1:
+                    raise ValueError(
+                        f"Invalid Poisson treatment pileup {observed} at "
+                        f"{chrom.decode(errors='replace')}:{prev_pos}-{pos[i]}. Expected a nonnegative "
+                        f"value that fits in a signed integer after truncation"
+                    )
+                v[i] = get_pscore(cython.cast(cython.int, observed),
                                   c[i] + self.pseudocount)
                 tmp_l = pos[i] - prev_pos
                 try:
