@@ -26,49 +26,23 @@ employed in any "DNA enrichment assay" to answer the fundamental
 question: *Where are the regions with significant read coverage
 compared to random background?*
 
-## Changes for MACS 3.1.0
+## Changes for MACS 3.1.1
 
-### Features and performance
+This release addresses the 18 bugs Jacob Schreiber reported after running
+approximately 27,000 `macs3` commands. [Issue #757](https://github.com/macs3-project/MACS/issues/757)
 
-- **Major `callpeak` speedup:** Jacob Schreiber's auto-optimize work in
-  [PR #756](https://github.com/macs3-project/MACS/pull/756) measured 41–64×
-  faster results across four default workflows (BAM, FRAG, BAM with control,
-  and BAMPE). The speedup varies by workload, and large inputs can use more
-  peak memory.
-- Added `--threads` to supported commands for a per-run CPU budget. Set
-  `MACS3_NUM_THREADS` to choose a default, or pass an execution policy from
-  the Python API. See [CPU budgets and process backends](docs/execution.md).
-- Added `--process-backend {auto,serial}` to `callpeak` and `callvar`.
+This patch release fixes input parsing, sparse and empty tracks, and local
+background calculation in `callpeak`. It also improves handling of
+strand-empty chromosomes in `refinepeak`, assembly and spliced reads in
+`callvar`, and invalid HMM parameters in `hmmratac`.
 
-### Fixes
+See the [3.1.1 release notes](docs/release_notes/v3.1.1.md) for details.
 
-- Automatic duplicate filtering now uses the control sample's own threshold
-  for control reads.
-- Corrected lower-tail Poisson probabilities for very large expected counts.
-- FRAG input may end without a trailing newline. Truncated BAM alignment
-  records are rejected as invalid input.
-- Improved reliability and cleanup when peak-calling workers fail or multiple
-  operations run concurrently.
-
-### Documentation
-
-- Clarified the Poisson tail convention used for reported p-values.
-
-### Acknowledgements
-
-Thanks to Jacob Schreiber ([PR #756](https://github.com/macs3-project/MACS/pull/756)),
-Cindy Krafft ([PR #753](https://github.com/macs3-project/MACS/pull/753),
-[PR #777](https://github.com/macs3-project/MACS/pull/777), and
-[PR #789](https://github.com/macs3-project/MACS/pull/789)), Michael R. Crusoe
-([PR #754](https://github.com/macs3-project/MACS/pull/754)), and Apoorva Garg
-([PR #793](https://github.com/macs3-project/MACS/pull/793)) for their
-contributions to this release.
-	
 ## Install
 
 Install MACS3 from [PyPI](https://pypi.org/project/macs3/) or, when the
 desired version is available, [Bioconda](https://bioconda.github.io/recipes/macs3/README.html).
-MACS3 3.1.0 requires Python 3.12 or later. See the
+MACS3 3.1.1 requires Python 3.12 or later. See the
 [installation guide](docs/INSTALL.md) for supported environments, build
 requirements, and source-install instructions.
 
@@ -77,9 +51,10 @@ Python 3.12, 3.13, and 3.14, and on aarch64 Ubuntu 24.04 with Python
 3.12. The armv7, ppc64le, and s390x Ubuntu 24.04 tests use Python
 3.12 and run through a separate manually triggered workflow.
 
-We recommend a virtual environment. Install from PyPI with
-`python -m pip install macs3`, or install from an unpacked source distribution
-with `python -m pip install .`. Windows is not currently supported. On
+We recommend a virtual environment. Once 3.1.1 is available on PyPI, install
+it with `python -m pip install "macs3==3.1.1"`. To install from the 3.1.1
+source distribution, unpack it and run `python -m pip install .` from the
+unpacked directory. Windows is not currently supported. On
 aarch64, armv7, ppc64le, and s390x, `hmmratac` results may differ from
 results on x86 or Apple Silicon; validate cross-architecture comparisons.
 
@@ -160,6 +135,7 @@ If you are using MACS version 1, please cite our 2008 paper [Model-based Analysi
 :hidden:
 
 docs/INSTALL.md
+docs/release_notes/v3.1.1.md
 docs/execution.md
 docs/subcommands_index.md
 docs/fileformats_index.md
