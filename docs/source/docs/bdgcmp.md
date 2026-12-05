@@ -88,10 +88,11 @@ Here is a brief description of the command line options for `bdgcmp` :
 Here is an example of how to use the `bdgcmp` command:
 
 ```bash
-macs3 bdgcmp -t treatment.bedGraph -c control.bedGraph -m ppois -p 1.0 -S 1.0 -o output.bedGraph
+macs3 bdgcmp -t treatment.bedGraph -c control.bedGraph -m ppois -o output.bedGraph
 ```
 
-In this example, the program will compare the `treatment.bedGraph`
-file and the `control.bedGraph` file and write the result to
-`output.bedGraph`. The method used for comparison is `ppois`, the
-pseudo-count is set to 1.0, and the scaling factor is set to 1.0.
+This example uses count-scale input tracks and a positive control value at
+each compared position. A nonzero pseudocount changes both inputs to the
+Poisson calculation and can change the reported score even in bins with
+little signal. For `callpeak --SPMR` output, use `-S` as described above to
+bring the input values back to count scale.
