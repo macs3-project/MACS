@@ -55,9 +55,11 @@ Here is a brief description of the command line options for `bdgcmp` :
   effective reads are 31,415,926) and input it for '-S'; for 'callpeak
   --to-large', calculate effective reads in a larger sample. DEFAULT:
   1.0
-- `-p` or `--pseudocount`: The pseudocount used for calculating logLR,
-  logFE or FE. The count will be applied after normalization of
-  sequencing depth. DEFAULT: 0.0, no pseudocount is applied.
+- `-p` or `--pseudocount`: Added to treatment and control after depth
+  normalization for `ppois`, `qpois`, `logLR`, `slogLR`, `logFE`,
+  and `FE`. In `ppois` and `qpois`, the treatment value is truncated
+  to an integer after the addition, while the control value remains a
+  floating-point Poisson mean. DEFAULT: 0.0.
 - `-m` or `--method`: Method to use while calculating a score in any
   bin by comparing the treatment value and control value. Available
   choices are: `ppois`, `qpois`, `subtract`, `logFE`,` logLR`,
