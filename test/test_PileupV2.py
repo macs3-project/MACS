@@ -19,6 +19,8 @@ from MACS3.Signal.PileupV2 import (mapping_function_always_1,
                                    pileup_from_LR_hmmratac,
                                    pileup_from_LR,
                                    pileup_from_LRC,
+                                   pileup_from_LRC_as_list,
+                                   pileup_from_LRC_centers_as_list,
                                    pileup_from_PN)
 
 INT32_MAX = 2**31 - 1
@@ -350,3 +352,31 @@ def test_pileup_from_PN_unequal_strand_counts():
     assert_pv_equal(pileup_from_PN(P, N, 20), expected)
 
 
+
+
+@pytest.mark.parametrize("high_depth", [False, True])
+def test_weighted_sweep_late_coverage(high_depth):
+    if high_depth:
+        counts = [65535] * 256 + [256] + [1] * 40
+    else:
+        counts = [19, 21, 1]
+    data = np.array(
+        [(6000 + i, 7000 + i, c) for i, c in enumerate(counts)]
+        + [(100000, 100010, 20)], dtype=LRC_DTYPE,
+    )
+    for centers in (False, True):
+        left, right, counts = data["l"], data["r"], data["c"]
+        if centers:
+            left = np.concatenate((left - 2500, right - 2500))
+            right = left + 5000
+            counts = np.tile(counts, 2)
+            positions, values = pileup_from_LRC_centers_as_list(data, 5000)
+        else:
+            positions, values = pileup_from_LRC_as_list(data)
+
+        assert values.dtype == np.float32
+        test_points = np.unique(np.concatenate(([0], left, right)))[:-1]
+        expected = ((left <= test_points[:, None]) & (test_points[:, None] < right)) @ counts.astype(np.int64)
+        actual = values[np.searchsorted(positions, test_points, side="right")]
+        assert actual[-1] == 20, (centers, high_depth, actual[-1])
+        np.testing.assert_array_equal(actual, expected.astype(np.float32))

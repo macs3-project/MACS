@@ -174,8 +174,10 @@ def _pileup_sorted_weighted(start_poss: cnp.ndarray,
     """Fast sweep for weighted sorted start/end positions."""
     p: cython.int
     pre_p: cython.int = 0
-    z: cython.float = 0
+    # Preserve small weights until overlaps cancel. Output remains float32.
+    z: cython.double = 0
     pre_z: cython.float = -10000
+    value: cython.float
     i_s: cython.long = 0
     i_e: cython.long = 0
     c: cython.long = 0
@@ -213,13 +215,14 @@ def _pileup_sorted_weighted(start_poss: cnp.ndarray,
             p = start_ptr[i_s]
 
         if p != pre_p:
-            if z == pre_z:
+            value = cython.cast(cython.float, z)
+            if value == pre_z:
                 ret_p_ptr[c-1] = p
             else:
                 ret_p_ptr[c] = p
-                ret_v_ptr[c] = z
+                ret_v_ptr[c] = value
                 c += 1
-                pre_z = z
+                pre_z = value
             pre_p = p
 
         while i_s < ls and start_ptr[i_s] == p:
@@ -249,7 +252,8 @@ def _pileup_sorted_weighted_as_list(start_poss: cnp.ndarray,
     """Fast weighted sweep returning compact legacy [p, v] arrays."""
     p: cython.int
     pre_p: cython.int = 0
-    z: cython.float = 0
+    # Preserve small weights until overlaps cancel. Output remains float32.
+    z: cython.double = 0
     pre_z: cython.float = -10000
     scaled_z: cython.float
     i_s: cython.long = 0
