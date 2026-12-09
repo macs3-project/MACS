@@ -55,9 +55,11 @@ Here is a brief description of the command line options for `bdgcmp` :
   effective reads are 31,415,926) and input it for '-S'; for 'callpeak
   --to-large', calculate effective reads in a larger sample. DEFAULT:
   1.0
-- `-p` or `--pseudocount`: The pseudocount used for calculating logLR,
-  logFE or FE. The count will be applied after normalization of
-  sequencing depth. DEFAULT: 0.0, no pseudocount is applied.
+- `-p` or `--pseudocount`: Added to treatment and control after depth
+  normalization for `ppois`, `qpois`, `logLR`, `slogLR`, `logFE`,
+  and `FE`. In `ppois` and `qpois`, the treatment value is truncated
+  to an integer after the addition, while the control value remains a
+  floating-point Poisson mean. DEFAULT: 0.0.
 - `-m` or `--method`: Method to use while calculating a score in any
   bin by comparing the treatment value and control value. Available
   choices are: `ppois`, `qpois`, `subtract`, `logFE`,` logLR`,
@@ -86,10 +88,11 @@ Here is a brief description of the command line options for `bdgcmp` :
 Here is an example of how to use the `bdgcmp` command:
 
 ```bash
-macs3 bdgcmp -t treatment.bedGraph -c control.bedGraph -m ppois -p 1.0 -S 1.0 -o output.bedGraph
+macs3 bdgcmp -t treatment.bedGraph -c control.bedGraph -m ppois -o output.bedGraph
 ```
 
-In this example, the program will compare the `treatment.bedGraph`
-file and the `control.bedGraph` file and write the result to
-`output.bedGraph`. The method used for comparison is `ppois`, the
-pseudo-count is set to 1.0, and the scaling factor is set to 1.0.
+This example uses count-scale input tracks and a positive control value at
+each compared position. A nonzero pseudocount changes both inputs to the
+Poisson calculation and can change the reported score even in bins with
+little signal. For `callpeak --SPMR` output, use `-S` as described above to
+bring the input values back to count scale.

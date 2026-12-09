@@ -432,7 +432,7 @@ def add_bdgcmp_parser(subparsers):
     argparser_bdgcmp.add_argument("-S", "--scaling-factor", dest="sfactor", type=float, default=1.0,
                                   help="Scaling factor for treatment and control track. Keep it as 1.0 or default in most cases. Set it ONLY while you have SPMR output from MACS3 callpeak, and plan to calculate scores as MACS3 callpeak module. If you want to simulate 'callpeak' w/o '--to-large', calculate effective smaller sample size after filtering redudant reads in million (e.g., put 31.415926 if effective reads are 31,415,926) and input it for '-S'; for 'callpeak --to-large', calculate effective reads in larger sample. DEFAULT: 1.0")
     argparser_bdgcmp.add_argument("-p", "--pseudocount", dest="pseudocount", type=float, default=0.0,
-                                  help="The pseudocount used for calculating logLR, logFE or FE. The count will be applied after normalization of sequencing depth. DEFAULT: 0.0, no pseudocount is applied.")
+                                  help="Add this pseudocount to treatment and control after depth normalization for ppois, qpois, logLR, slogLR, logFE and FE. DEFAULT: 0.0.")
 
     argparser_bdgcmp.add_argument("-m", "--method", dest="method", type=str, nargs="+",
                                   choices=("ppois", "qpois", "subtract", "logFE", "FE", "logLR", "slogLR", "max"),
