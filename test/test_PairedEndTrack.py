@@ -212,6 +212,8 @@ class Test_PETrackII(unittest.TestCase):
             tmp_arr_r["r"] = tmp_arr_r["l"] + d
 
             tmp_arr = np.concatenate([tmp_arr_l, tmp_arr_r])
+            # a window does not begin before the chromosome start
+            tmp_arr["l"] = np.maximum(tmp_arr["l"], 0)
             pv = pileup_from_LRC(tmp_arr)
             v = pv["v"] * scale
             v[v < baseline] = baseline
@@ -247,13 +249,56 @@ class Test_PETrackII(unittest.TestCase):
         tmp_arr_r = locs.copy()
         tmp_arr_r["l"] = tmp_arr_r["r"] - half_d
         tmp_arr_r["r"] = tmp_arr_r["l"] + d
-        pv = pileup_from_LRC(np.concatenate([tmp_arr_l, tmp_arr_r]))
+        tmp_arr = np.concatenate([tmp_arr_l, tmp_arr_r])
+        # a window does not begin before the chromosome start
+        tmp_arr["l"] = np.maximum(tmp_arr["l"], 0)
+        pv = pileup_from_LRC(tmp_arr)
         expected_v = pv["v"] * scale
         expected_v[expected_v < baseline] = baseline
 
         observed = pileup_from_LRC_centers_as_list(locs, d, scale, baseline)
         np.testing.assert_array_equal(observed[0], pv["p"])
         np.testing.assert_allclose(observed[1], expected_v)
+
+    def test_control_pileup_is_clipped_at_chromosome_start(self):
+        # Fragments that end within half a window of position 0. The
+        # windows around those ends begin at 0, so the pileup has no
+        # position before the chromosome start and is the one that
+        # PETrackI gives for the same fragments.
+        frags = [(0, 30), (3, 40), (12, 60), (200, 260)]
+        ds = [20, 100, 400]
+        scales = [1.0, 0.2, 0.05]
+        baseline = 0.01
+
+        def per_base(pv, n):
+            v = np.zeros(n)
+            start = 0
+            for end, value in zip(pv[0], pv[1]):
+                v[max(start, 0):min(end, n)] = value
+                start = end
+            return v
+
+        # equal counts and unequal counts take two different functions
+        for counts in ([1, 1, 1, 1], [2, 1, 3, 1]):
+            pe2 = PETrackII()
+            pe1 = PETrackI()
+            for i, ((left, right), count) in enumerate(zip(frags, counts)):
+                pe2.add_loc(b"chr1", left, right, b"BC%d" % i, count)
+                for _ in range(count):
+                    pe1.add_loc(b"chr1", left, right)
+            pe2.finalize()
+            pe1.finalize()
+            pe1.set_rlengths({b"chr1": 10000})
+
+            observed = pe2.pileup_a_chromosome_c(b"chr1", ds, scales, baseline)
+            expected = pe1.pileup_a_chromosome_c(b"chr1", ds, scales, baseline)
+
+            positions = np.asarray(observed[0])
+            self.assertGreater(positions[0], 0)
+            self.assertTrue(np.all(np.diff(positions) > 0))
+            n = int(max(positions[-1], expected[0][-1]))
+            np.testing.assert_allclose(per_base(observed, n),
+                                       per_base(expected, n))
 
     def test_exclude(self):
         self.pe.exclude(self.x_regions)
