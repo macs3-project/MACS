@@ -289,6 +289,11 @@ chrY	161	210	50	186	20	7.09102	3.5	-1	MACS_peak_2
     def test_call_summits_keeps_right_edge_candidate(self):
         """ScoreTrackII uses the same corrected coordinates as callpeak."""
         signal = make_two_summit_profile()
+        # The top of the first summit is two positions wide (60 and 61),
+        # so the smoothed slope is not exactly 0 at any position of it and
+        # this test does not depend on what is done with a slope of
+        # exactly 0.
+        signal[59] -= 1
 
         for start in (0, 1, 5, 9, 10, 1000):
             score_track = make_score_track_from_profile(signal, start)

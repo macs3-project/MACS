@@ -182,6 +182,10 @@ def test_call_summits_keeps_right_edge_candidate(tmp_path, monkeypatch,
                                                   start):
     """Regression test for the padding-coordinate mismatch in issue #747."""
     signal = make_two_summit_profile()
+    # The top of the first summit is two positions wide (60 and 61), so
+    # the smoothed slope is not exactly 0 at any position of it and this
+    # test does not depend on what is done with a slope of exactly 0.
+    signal[59] -= 1
     track = make_petrack_from_profile(signal, start)
 
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
