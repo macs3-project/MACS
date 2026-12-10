@@ -2239,6 +2239,9 @@ class CallerFromAlignments:
             qtable.put(v, q)
             pre_q = q
             k += l
+        else:
+            # no qscore fell to 0: there are no bottom ranks
+            i = n_unique
         # bottom rank pscores all have qscores 0
         for j in range(i, n_unique):
             if j + QTABLE_PREFETCH_AHEAD < n_unique:
@@ -2415,6 +2418,9 @@ class CallerFromAlignments:
             self.qtable.put(v, q)
             pre_q = q
             k += l
+        else:
+            # no qscore fell to 0: there are no bottom ranks
+            i = len(unique_values)
         for j in range(i, len(unique_values)):
             v = unique_values[j]
             self.pqtable[v] = 0

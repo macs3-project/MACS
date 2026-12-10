@@ -534,6 +534,9 @@ class ScoreTrackII:
             pvalue2qvalue[v] = q
             pre_q = q
             k += ln
+        else:
+            # no qscore fell to 0: there are no bottom ranks
+            i = len(unique_values)
         # bottom rank pscores all have qscores 0
         for j in range(i, len(unique_values)):
             v = unique_values[j]
