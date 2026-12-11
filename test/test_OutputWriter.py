@@ -133,6 +133,17 @@ def test_model2r_script_zero_sum_raises(tmp_path):
                        str(tmp_path / "m.r"), "z")
 
 
+def test_model2r_script_wraps_long_vectors(tmp_path):
+    out = tmp_path / "long_model.r"
+    lags = np.arange(5001, dtype=np.float64)
+    model2r_script(_model(xcorr=lags, ycorr=lags / len(lags)), str(out), "long")
+    script = out.read_text()
+    assert max(len(line.encode()) for line in script.splitlines()) < 4095
+    for name, values in [("xcorr", lags), ("ycorr", lags / len(lags))]:
+        vector = re.search(rf"{name} <- c\(([^)]*)\)", script).group(1)
+        np.testing.assert_array_equal(np.fromstring(vector, sep=","), values)
+
+
 def test_model2r_script_overwrites(tmp_path):
     out = tmp_path / "m.r"
     out.write_text("old\n" * 100)

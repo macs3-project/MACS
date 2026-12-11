@@ -13,6 +13,7 @@ the distribution).
 import os
 import sys
 from array import array as pyarray
+from itertools import batched
 
 from MACS3.Utilities.Constants import MACS_VERSION
 
@@ -224,6 +225,11 @@ def zbdg_write(trackI, subdir, fileprefix, d, log=None, single=False):
         os.system("gzip "+f)
 
 
+def _format_r_vector(values, separator=","):
+    """Keep generated numeric vectors within older R console line limits."""
+    return ",\n".join(separator.join(map(str, row)) for row in batched(values, 128))
+
+
 def model2r_script(model, filename, name):
     """Export peak model diagnostics as a standalone R plotting script.
 
@@ -269,11 +275,11 @@ abline(v=altd,lty=2,col=c('red'))
 legend('topleft','alternative lag(s)',lty=2,col='red')
 legend('right','alt lag(s) : %s',bty='n')
 dev.off()
-""" % (','.join(map(str, norm_p)),
-       ','.join(map(str, norm_m)),
-       ','.join(map(str, ycorr)),
-       ','.join(map(str, xcorr)),
-       ', '.join(map(str, alt_d)),
+""" % (_format_r_vector(norm_p),
+       _format_r_vector(norm_m),
+       _format_r_vector(ycorr),
+       _format_r_vector(xcorr),
+       _format_r_vector(alt_d, separator=", "),
        name,
        ','.join(map(str, alt_d))
        ))
