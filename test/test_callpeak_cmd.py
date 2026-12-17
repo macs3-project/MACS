@@ -2128,6 +2128,61 @@ def test_frag_barcodes(run_macs3, tmp_path, write_frag, parse_analysis_log):
         _lines(_out(out, "t", "_peaks.xls"))
 
 
+@pytest.mark.parametrize("extra, n_control, n_peaks", [
+    ([], 5000, 10),
+    (["--scale-to", "large"], 5000, 20),
+    (["--down-sample", "--seed", "17"], 7000, None)],
+    ids=["scale_to_small", "scale_to_large", "down_sample"])
+def test_frag_barcodes_scale_by_selected_total(run_macs3, tmp_path,
+                                               write_frag,
+                                               parse_analysis_log, extra,
+                                               n_control, n_peaks):
+    # The sample to scale is chosen from the totals of the selected
+    # fragments. Barcode A has 3,105 fragments and barcode B 9,000; the
+    # control has 5,000, which count twice. 10,000 lies between 3,105
+    # and 12,105, so a comparison with the total before the selection
+    # would scale the other sample. A call with the list must write the
+    # files of the same call on the fragments of barcode A alone. All
+    # fragments are 200 bp, so both calls take the same fragment size.
+    #
+    # With --down-sample the same total is the number of fragments to
+    # keep. A control of 7,000 counts as 14,000, which is above both
+    # totals, so the control is the sample that is reduced in either
+    # case: to the 3,105 selected fragments, and not to the 12,105 of
+    # before the selection, which would keep all 7,000.
+    chosen = [(20000 + 200 * i, "A") for i in range(3000)]
+    for c in range(30):
+        chosen += [(30000 + 19000 * c + 5 * j, "A")
+                   for j in range(1 + c % 6)]
+    others = [(20000 + 66 * i, "B") for i in range(9000)]
+    control = [(20000 + 120 * i, "A") for i in range(n_control)]
+
+    def rows(frags):
+        return [("chr1", s, s + 200, b, 1) for s, b in sorted(frags)]
+
+    both = write_frag(rows(chosen + others), name="both.tsv")
+    alone = write_frag(rows(chosen), name="alone.tsv")
+    ctrl = write_frag(rows(control), name="control.tsv")
+    bc = tmp_path / "bc.txt"
+    bc.write_text("A\n")
+    args = ["-f", "FRAG", "-c", ctrl, "-g", "600000", "-p", "0.01",
+            "--min-length", "200", "--max-gap", "30", "-B"] + extra
+    proc = _ok(_cp(run_macs3, ["-t", both, "--barcodes", bc] + args,
+                   tmp_path / "list"))
+    _ok(_cp(run_macs3, ["-t", alone] + args, tmp_path / "alone"))
+    for folder in ("list", "alone"):
+        for suffix in COMPARE_SUFFIXES:
+            assert _out(tmp_path / folder, "t", suffix).exists(), suffix
+    peaks = _rows(_out(tmp_path / "alone", "t", "_peaks.narrowPeak"))
+    if n_peaks is None:
+        assert peaks
+        assert ("#3 3105 fragments from control are kept"
+                in _messages(parse_analysis_log, proc, "INFO"))
+    else:
+        assert len(peaks) == n_peaks
+    _same_outputs(tmp_path / "list", tmp_path / "alone", "t")
+
+
 @pytest.mark.parametrize("extra", [["--shift", "30"], ["--extsize", "50"],
                                    ["-s", "20"], ["--bw", "100"]],
                          ids=lambda x: "_".join(x).lstrip("-"))
