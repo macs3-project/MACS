@@ -19,6 +19,10 @@ from MACS3.Signal.PileupV2 import (mapping_function_always_1,
                                    pileup_from_LR_hmmratac,
                                    pileup_from_LR,
                                    pileup_from_LRC,
+                                   pileup_from_LRC_as_list,
+                                   pileup_from_LRC_centers_as_list,
+                                   pileup_LRC_as_list_equal,
+                                   pileup_LRC_centers_as_list_equal,
                                    pileup_from_PN)
 
 INT32_MAX = 2**31 - 1
@@ -350,3 +354,186 @@ def test_pileup_from_PN_unequal_strand_counts():
     assert_pv_equal(pileup_from_PN(P, N, 20), expected)
 
 
+# ------------------------------------
+# running sums above 2^24 (#834)
+# ------------------------------------
+# A float32 holds every integer only up to 2^24 = 16,777,216. The sweeps
+# keep their running sum in double precision, so a pileup deeper than
+# that is the float32 of the exact sum, and the sum returns to exactly
+# zero once the intervals have ended.
+
+def deep_lrc(n=300, spread=1):
+    """``n`` ranges of count 65535 starting within ``spread`` bp of 100
+    and 100 bp long (19,660,500 deep for n = 300), then one range of
+    count 1 far downstream."""
+    arr = np.zeros(n + 1, dtype=LRC_DTYPE)
+    arr['l'][:n] = 100 + np.arange(n) % spread
+    arr['r'][:n] = arr['l'][:n] + 100
+    arr['c'][:n] = 65535
+    arr[n] = (5000, 5100, 1)
+    return arr
+
+
+def assert_list_equal(result, expected):
+    np.testing.assert_array_equal(result[0], expected[0])
+    np.testing.assert_array_equal(result[1], expected[1])
+    assert result[1].dtype == np.float32
+
+
+@pytest.mark.parametrize("spread", [1, 7, 90])
+def test_pileup_from_LRC_sums_past_float32_integers(spread):
+    lrc = deep_lrc(spread=spread)
+    expected = ref_pileup(lrc['l'], lrc['r'], lrc['c'])
+    assert expected[1].max() > 2**24
+    # the range of count 1 stands on a coverage of exactly zero
+    assert expected[1][-1] == 1.0
+    assert_pv_equal(pileup_from_LRC(lrc), expected)
+
+
+@pytest.mark.parametrize("spread", [1, 7, 90])
+@pytest.mark.parametrize("left_sorted", [False, True])
+def test_pileup_from_LRC_as_list_sums_past_float32_integers(spread,
+                                                            left_sorted):
+    lrc = deep_lrc(spread=spread)
+    if left_sorted:
+        lrc = lrc[np.argsort(lrc['l'], kind="stable")]
+    expected = ref_pileup(lrc['l'], lrc['r'], lrc['c'])
+    assert_list_equal(pileup_from_LRC_as_list(lrc, 1.0, 0.0,
+                                              left_sorted=left_sorted),
+                      expected)
+
+
+@pytest.mark.parametrize("d", [200, 1000, 10000])
+def test_pileup_from_LRC_centers_as_list_sums_past_float32_integers(d):
+    # windows of d bp on both ends of each range, as callpeak builds the
+    # local background of a fragment file: 129 ranges of count 65535 are
+    # 16,908,030 deep where the windows of the two ends overlap
+    lrc = deep_lrc(n=129)
+    lrc['l'][:129] += 5000
+    lrc['r'][:129] += 5000
+    lrc[129] = (40000, 40100, 1)
+    starts = np.concatenate((lrc['l'], lrc['r'])).astype(np.int64) - d // 2
+    weights = np.concatenate((lrc['c'], lrc['c']))
+    expected = ref_pileup(starts, starts + d, weights)
+    if d > 100:
+        assert expected[1].max() > 2**24
+    assert_list_equal(pileup_from_LRC_centers_as_list(lrc, d, 1.0, 0.0),
+                      expected)
+
+
+def test_pileup_from_LRC_centers_as_list_two_past_float32_integers():
+    # Just above the limit: with windows of 10,000 bp, 128 ranges of count
+    # 65535 and 129 ranges of count 1 put 2 * (128 * 65535 + 129) = 2^24 + 2
+    # on the stretch where all their windows overlap. A float32 sum stops
+    # at 2^24 there, so two unit additions are lost and the sum is -2 once
+    # those windows have ended. The 1,000 ranges of count 1 a megabase
+    # downstream then read 1998 where their windows overlap, not 2000
+    # (callpeak scales this by 0.01 for 200 bp fragments: 19.98 for 20).
+    d = 10000
+    lrc = np.zeros(128 + 129 + 1000, dtype=LRC_DTYPE)
+    lrc[:128] = (1000000, 1000200, 65535)
+    lrc[128:257] = (1000300, 1000500, 1)
+    lrc[257:] = (2000000, 2000200, 1)
+    starts = np.concatenate((lrc['l'], lrc['r'])).astype(np.int64) - d // 2
+    weights = np.concatenate((lrc['c'], lrc['c']))
+    expected = ref_pileup(starts, starts + d, weights)
+    assert expected[1].max() == 2**24 + 2
+    result = pileup_from_LRC_centers_as_list(lrc, d, 1.0, 0.0)
+    # the value of the segment that holds position 2,000,100
+    downstream = np.searchsorted(result[0], 2000100, side="right")
+    assert result[1][downstream] == 2000.0
+    assert_list_equal(result, expected)
+
+
+def test_pileup_from_LRC_as_list_scales_the_exact_sum():
+    lrc = deep_lrc()
+    p, v = ref_pileup(lrc['l'], lrc['r'], lrc['c'])
+    scaled = v * np.float32(0.5)
+    scaled[scaled < np.float32(0.25)] = np.float32(0.25)
+    assert_list_equal(pileup_from_LRC_as_list(lrc, 0.5, 0.25),
+                      merge_runs(p, scaled))
+
+
+# The unit-weight sweeps need more than 2^24 intervals to get there: 134 MB
+# of input for the first test below and 67 MB for the second.
+N_DEEP_UNIT = 2**24 + 5
+
+
+def test_pileup_from_LR_counts_past_float32_integers():
+    lr = np.zeros(N_DEEP_UNIT + 1, dtype=LR_DTYPE)
+    lr['l'][:-1] = 100
+    lr['r'][:-1] = 200
+    lr[-1] = (1000, 1100)
+    # float32(2^24 + 5) is 2^24 + 4; the last interval stands on zero
+    assert_pv_equal(pileup_from_LR(lr),
+                    ([100, 200, 1000, 1100],
+                     [0.0, float(2**24 + 4), 0.0, 1.0]))
+
+
+def test_pileup_from_PN_counts_past_float32_integers():
+    # plus-strand ends at 100 extended right and minus-strand ends at 200
+    # extended left by 100 bp all cover [100, 200)
+    half = (N_DEEP_UNIT + 1) // 2
+    plus = np.full(half + 1, 100, dtype="i4")
+    minus = np.full(half + 1, 200, dtype="i4")
+    plus[-1] = 1000
+    minus[-1] = 1100
+    assert 2 * half > 2**24
+    assert_pv_equal(pileup_from_PN(plus, minus, 100),
+                    ([100, 200, 1000, 1100],
+                     [0.0, float(np.float32(2 * half)), 0.0, 2.0]))
+
+
+# ------------------------------------
+# the integer sweeps for ranges of one count, at any depth
+# ------------------------------------
+# With one count for every range the pileup comes from plain int32 sorts
+# and an integer sum. It is the same list the weighted sweep returns,
+# also where the sum passes 2^24.
+
+def equal_deep_lrc(n, spread=7):
+    """``n`` ranges of count 65535, 100 bp long, starting within
+    ``spread`` bp of 5100."""
+    arr = np.zeros(n, dtype=LRC_DTYPE)
+    arr['l'] = 5100 + (np.arange(n) * 3) % spread
+    arr['r'] = arr['l'] + 100
+    arr['c'] = 65535
+    return arr
+
+
+@pytest.mark.parametrize("n", [4, 256, 257, 300])
+@pytest.mark.parametrize("left_sorted", [False, True])
+@pytest.mark.parametrize("scale, baseline", [(1.0, 0.0), (0.5, 0.25)])
+def test_pileup_LRC_as_list_equal_at_any_depth(n, left_sorted, scale,
+                                               baseline):
+    lrc = equal_deep_lrc(n)
+    if left_sorted:
+        lrc = lrc[np.argsort(lrc['l'], kind="stable")]
+    assert (n * 65535 > 2**24) == (n > 256)
+    result = pileup_LRC_as_list_equal(lrc, scale, baseline, left_sorted)
+    assert result is not None
+    assert_list_equal(result,
+                      pileup_from_LRC_as_list(lrc, scale, baseline,
+                                              left_sorted=left_sorted))
+    if scale == 1.0:
+        assert_list_equal(result, ref_pileup(lrc['l'], lrc['r'], lrc['c']))
+
+
+@pytest.mark.parametrize("n", [4, 128, 129, 300])
+@pytest.mark.parametrize("d", [200, 1000, 10000])
+@pytest.mark.parametrize("scale, baseline", [(1.0, 0.0), (0.01, 0.5)])
+def test_pileup_LRC_centers_as_list_equal_at_any_depth(n, d, scale,
+                                                       baseline):
+    lrc = equal_deep_lrc(n)
+    assert (2 * n * 65535 > 2**24) == (n > 128)
+    result = pileup_LRC_centers_as_list_equal(lrc, d, scale, baseline)
+    assert result is not None
+    assert_list_equal(result,
+                      pileup_from_LRC_centers_as_list(lrc, d, scale,
+                                                      baseline))
+    if scale == 1.0:
+        starts = (np.concatenate((lrc['l'], lrc['r'])).astype(np.int64)
+                  - d // 2)
+        assert_list_equal(result,
+                          ref_pileup(starts, starts + d,
+                                     np.concatenate((lrc['c'], lrc['c']))))
