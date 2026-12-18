@@ -50,6 +50,7 @@ from MACS3.Signal.SignalProcessing import maxima, enforce_peakyness
 from MACS3.IO.PeakIO import PeakIO, BroadPeakIO
 from MACS3.Signal.FixWidthTrack import FWTrack
 from MACS3.Signal.PairedEndTrack import PETrackI, PETrackII
+from MACS3.Signal.PairedEndStream import PEStream
 from MACS3.Signal.Prob import (poisson_cdf, poisson_cdf_Q_log10_many,
                                 poisson_cdf_Q_log10_prepare,
                                 poisson_cdf_Q_log10_range)
@@ -1717,7 +1718,7 @@ class CallerFromAlignments:
             self.PE_mode = False
         elif isinstance(treat, PETrackI):
             self.PE_mode = True
-        elif isinstance(treat, PETrackII):
+        elif isinstance(treat, (PETrackII, PEStream)):
             self.PE_mode = True
         else:
             raise Exception("Should be FWTrack or PETrackI/II object!")

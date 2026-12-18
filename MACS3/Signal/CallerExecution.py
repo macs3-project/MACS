@@ -44,6 +44,9 @@ def n_available_workers(execution_policy=None) -> int:
 
 def n_locations(track, chrom: bytes) -> int:
     """Return the number of reads or fragments of a track on a chromosome."""
+    if hasattr(track, "n_locations"):
+        # a PEStream keeps the number, not the fragments
+        return track.n_locations(chrom)
     locs = track.get_locations_by_chr(chrom)
     if isinstance(locs, (list, tuple)):
         return sum([x.shape[0] for x in locs])

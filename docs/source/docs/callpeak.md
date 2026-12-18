@@ -617,6 +617,27 @@ few suggestions:
    should be around 500bps. Of course, it's arbitrary but the table
    will give you some insight.
 
+## Sorted paired-end input
+
+When the fragments of each chromosome come together in a BAMPE, BEDPE or
+FRAG input, as they do in any coordinate-sorted file, `callpeak` takes
+the treatment and the control one chromosome at a time. It holds the
+fragments of only the chromosomes in work: the one being read and, with
+`--threads 2` or more, those being piled up on threads, at most half of
+the thread budget. A file whose fragments are all on one chromosome is
+still held whole. The pileups of each chromosome wait in files under
+`--tempdir` until the file has been read, because their scaling depends
+on its totals. They take about 16 to 19 bytes per treatment fragment and
+about 90 bytes per control fragment (none with `--nolambda`). The output
+is the same as with every fragment in memory.
+
+This applies with one treatment file and at most one control file. With
+several files for either, with `--keep-dup auto` (BAMPE and BEDPE; FRAG
+input keeps all duplicates), `--down-sample` or a barcode selection
+(`--barcodes` with FRAG input), and when the treatment is not grouped by
+chromosome, `callpeak` reads every fragment into memory. A control that
+is not grouped by chromosome is read into memory on its own.
+
 ## CPU resources
 
 Use `--threads N` to set the invocation CPU budget, or `--threads 1` for serial
