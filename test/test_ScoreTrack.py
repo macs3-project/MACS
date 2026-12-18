@@ -585,6 +585,18 @@ def test_ScoreTrackII_score_q(from_p):
     assert column(s, 3) == pytest.approx([q[v] for v in pscores], abs=1e-4)
 
 
+def test_ScoreTrackII_score_q_lowest_pscore_keeps_its_qscore():
+    """No q-score falls to 0 here, so the table has no bottom ranks to
+    set to 0 and the lowest p-score keeps its own q-score."""
+    rows = [(10, 30.0, 1.0), (20, 50.0, 1.0), (30, 40.0, 1.0)]
+    s = make_st(rows)
+    s.change_score_method(ord("q"))
+    pscores = [ref_pscore(int(t + 1.0), c + 1.0) for (_, t, c) in rows]
+    q = bh_qscores(dict(zip(pscores, region_lengths([r[0] for r in rows]))))
+    assert min(q.values()) > 0.0
+    assert column(s, 3) == pytest.approx([q[v] for v in pscores], abs=1e-4)
+
+
 @pytest.mark.parametrize("pseudocount", [0.5, 1.0])
 def test_ScoreTrackII_score_l(pseudocount):
     s = make_st(SCORE_ROWS, pseudocount=pseudocount)
