@@ -2243,6 +2243,35 @@ def test_frag_control_lambda_single_window(run_macs3, tmp_path, write_frag):
         "chr1\t100000\t100200\t%.5f" % _f32(10 * _f32(1 / (2200 / 800)))
 
 
+def test_frag_windows_start_at_chromosome_start(run_macs3, tmp_path,
+                                                write_frag, write_bedpe):
+    # Fragments at the start of a chromosome. The background windows
+    # around their ends are clipped at 0, as they are for BEDPE, so no
+    # line of the lambda track and no peak begins or ends before 0, no
+    # q-score is nan, and the files are those of the same fragments
+    # given as BEDPE.
+    frags = sorted([(0, 200 + i) for i in range(20)]
+                   + [(100 * i, 100 * i + 200) for i in range(600)])
+    frag = write_frag([("chr1", l, r, "b", 1) for l, r in frags])
+    bedpe = write_bedpe([("chr1", l, r) for l, r in frags])
+    args = ["-g", "1000000", "-q", "0.05", "--min-length", "150",
+            "--max-gap", "30", "-B"]
+    frag_dir = tmp_path / "frag"
+    bedpe_dir = tmp_path / "bedpe"
+    _ok(_cp(run_macs3, ["-f", "FRAG", "-t", frag] + args, frag_dir))
+    _ok(_cp(run_macs3, ["-f", "BEDPE", "-t", bedpe, "--keep-dup", "all"]
+            + args, bedpe_dir))
+
+    for suffix in BDG_SUFFIXES:
+        rows = _bdg(_out(frag_dir, "t", suffix))
+        assert rows[0][1] == 0
+        assert all(0 <= s < e for _, s, e, _ in rows), suffix
+    peaks = _rows(_out(frag_dir, "t", "_peaks.narrowPeak"))
+    assert [(r[1], r[2]) for r in peaks] == [("0", "215")]
+    assert not any(f == "nan" for r in peaks for f in r)
+    _same_outputs(frag_dir, bedpe_dir, "t")
+
+
 # ------------------------------------
 # option validation through the command line
 # ------------------------------------
