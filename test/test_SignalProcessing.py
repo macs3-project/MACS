@@ -325,6 +325,65 @@ def test_maxima_constant_signal_has_none(value):
     assert result.shape == (0,)
 
 
+def symmetric_summits(n=300, centers=(80, 220), half=60):
+    """An integer pileup with two summits, each symmetric within any
+    window of up to 2 * half + 1 positions."""
+    x = np.arange(n)
+    d = np.minimum(np.abs(x - centers[0]), np.abs(x - centers[1]))
+    return f4(np.rint(10 + np.maximum(0, 30 * (1 - d / half))))
+
+
+@pytest.mark.parametrize("window", range(41, 71, 2))
+def test_sg_deriv1_is_zero_at_symmetric_summit(window):
+    # The weights are k / sum(k**2). The sum of k * y over a window that
+    # is symmetric about its centre is a sum of integers and is 0, not a
+    # rounding error that depends on the linear algebra library.
+    slope = savitzky_golay_order2_deriv1(symmetric_summits(), window)
+    assert slope[80] == 0.0
+    assert slope[220] == 0.0
+    assert slope[79] > 0 > slope[81]
+    assert slope[219] > 0 > slope[221]
+
+
+def test_sg_deriv1_is_zero_on_flat_top():
+    # A plateau wider than the window: every product k * y cancels, so
+    # the slope is 0 on the whole stretch and not a rounding error.
+    signal = f4(list(range(20)) + [20] * 40 + list(range(19, -1, -1)))
+    slope = savitzky_golay_order2_deriv1(signal, 11)
+    assert np.all(slope[25:55] == 0)
+    assert slope[24] > 0 > slope[55]
+
+
+def wide_symmetric_summit(half, low, step, first):
+    """A pileup scaled by 0.1 with one summit that is symmetric within
+    a window of 2 * half + 1 positions: counts of 81,920 with 17 low
+    ones among them, low edges and a top that rises to the centre."""
+    counts = np.full(half, 81920, dtype="i8")
+    counts[(step * np.arange(17) + first) % half] = low
+    counts[:10] = low
+    counts[-90:] += np.arange(90)
+    counts = np.concatenate((counts, [82010], counts[::-1]))
+    return f4(counts) * np.float32(0.1)
+
+
+@pytest.mark.parametrize("half, low, step, first",
+                         [(1600, 11, 7, 101), (1000, 1, 25, 101)])
+def test_sg_deriv1_is_zero_at_wide_symmetric_summit(half, low, step, first):
+    # Windows of 3,201 and of 2,001 positions with values from 1.1 and
+    # from 0.1 to 8,201. The sum of k * y over such a window is not
+    # exact in a double in every order of addition, so a dot product
+    # of the linear algebra library can leave a rounding error at the
+    # centre. Opposite values are subtracted before anything is added,
+    # and the slope is exactly 0.
+    signal = wide_symmetric_summit(half, low, step, first)
+    slope = savitzky_golay_order2_deriv1(signal, 2 * half + 1)
+    assert slope[half] == 0.0
+    assert slope[half - 1] > 0 > slope[half + 1]
+    marks = maxima(signal, 2 * half + 1)
+    np.testing.assert_array_equal(marks[np.abs(marks - half) <= 2],
+                                  [half - 1, half])
+
+
 def test_maxima_window_1_has_none():
     # the slope of a one-point fit is 0 everywhere
     assert maxima(two_gaussians(), 1).shape == (0,)

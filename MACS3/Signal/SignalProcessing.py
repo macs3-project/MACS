@@ -254,29 +254,53 @@ def savitzky_golay_order2_deriv1(signal: cnp.ndarray(cython.float, ndim=1),
        Cambridge University Press ISBN-13: 9780521880688
     """
     half_window: cython.int
-    b: cnp.ndarray(cython.long, ndim=2)
+    n: cython.Py_ssize_t
+    i: cython.Py_ssize_t
+    k: cython.Py_ssize_t
+    total: cython.double
+    denom: cython.double
+    y: cython.pointer(cython.double)
+    slope: cython.pointer(cython.double)
     # pad the signal at the extremes with
     # values taken from the signal itself
     firstvals: cnp.ndarray(cython.float, ndim=1)
     lastvals: cnp.ndarray(cython.float, ndim=1)
     m: cnp.ndarray(cython.double, ndim=1)
-    ret: cnp.ndarray(cython.double, ndim=1)
+    padded: cnp.ndarray
+    ret: cnp.ndarray
 
     if window_size % 2 != 1:
         window_size += 1
     half_window = (window_size - 1) // 2
-    # precompute coefficients
-    b = np.array([[1, k, k**2] for k in range(-half_window, half_window+1)],
-                 dtype='i8')
-    m = np.linalg.pinv(b)[1]
+    # the coefficients are k / sum(k**2)
+    m = np.arange(-half_window, half_window+1, dtype='f8')
+    denom = max((m**2).sum(), 1)
     # pad the signal at the extremes with
     # values taken from the signal itself
     firstvals = signal[0] - np.abs(signal[1:half_window+1][::-1] - signal[0])
     lastvals = signal[-1] + np.abs(signal[-half_window-1:-1][::-1] - signal[-1])
     signal = np.concatenate((firstvals, signal, lastvals))
-    ret = np.convolve(m[::-1],
-                      signal.astype("f8"),
-                      mode='valid')
+    padded = np.ascontiguousarray(signal, dtype="f8")
+    if padded.ndim != 1 or padded.shape[0] < window_size:
+        # not one signal of at least a window: np.convolve refuses it
+        # or slides it along the weights, as before
+        return np.convolve(m[::-1], padded, mode='valid') / denom
+    # The slope at a position is the sum of k * (y[+k] - y[-k]) for
+    # k = 1 .. half_window, divided by sum(k**2). It is added here, in
+    # this order, and not by the linear algebra library, whose order of
+    # additions depends on the kernels it selects for the processor.
+    # Opposite values are subtracted before anything is added, so a
+    # window that is symmetric about its centre has a slope of exactly
+    # 0, whatever its width and its values.
+    n = padded.shape[0] - 2 * half_window
+    ret = np.empty(n, dtype="f8")
+    y = cython.cast(cython.pointer(cython.double), padded.data)
+    slope = cython.cast(cython.pointer(cython.double), ret.data)
+    for i in range(n):
+        total = 0.0
+        for k in range(1, half_window + 1):
+            total += k * (y[i + half_window + k] - y[i + half_window - k])
+        slope[i] = total / denom
     return ret
 
 
