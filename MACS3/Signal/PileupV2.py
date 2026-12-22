@@ -786,6 +786,7 @@ def pileup_LRC_centers_as_list_equal(LRC_array: cnp.ndarray,
         ends = np.concatenate((LRC_array['l'] - half_d,
                                LRC_array['r'] - half_d)) + d
         ends.sort()
+    starts[starts < 0] = 0      # no position before the chromosome start
     return sweep_to_list(starts, ends, w, scale_factor, baseline_value)
 
 
@@ -1152,6 +1153,7 @@ def pileup_from_LRC_centers_as_list(LRC_array: cnp.ndarray,
     start_poss = np.concatenate((LRC_array['l'] - half_d,
                                  LRC_array['r'] - half_d))
     end_poss = start_poss + d
+    start_poss[start_poss < 0] = 0      # no position before the chromosome start
     weights = np.concatenate((LRC_array['c'], LRC_array['c'])).astype("f4",
                                                                      copy=False)
 
