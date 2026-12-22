@@ -133,7 +133,10 @@ def _run(options):
         info("#1  Redundant rate of treatment: %.2f", float(t0 - t1) / t0)
         tagsinfo += "# Redundant rate in treatment: %.2f\n" % (float(t0-t1)/t0)
     else:
-        t1 = t0
+        # the fragments that are left after a barcode selection, not
+        # the total before it: t1 decides which sample is scaled, and
+        # with --down-sample how many fragments are kept
+        t1 = treat.total
 
     if control is not None:
         c0 = control.total
