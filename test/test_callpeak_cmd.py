@@ -152,7 +152,8 @@ def _ref_qscores(segments):
     ranked from high to low; a p-score whose higher-scoring regions
     cover ``k - 1`` bp gets ``q = p + log10(k) - log10(N)`` with ``N``
     the total length, made monotonic, and set to 0 from the first
-    non-positive value on (including the lowest p-score).
+    non-positive value on. If no value is non-positive, every p-score
+    keeps its q-score, the lowest one included.
     """
     stat = {}
     for p, ln in segments:
@@ -173,6 +174,8 @@ def _ref_qscores(segments):
         out[v] = q
         pre_q = q
         k += stat[v]
+    else:
+        i = len(values)
     for v in values[i:]:
         out[v] = 0.0
     return out
@@ -830,6 +833,70 @@ def test_nolambda(run_macs3, tmp_path, write_bed, parse_analysis_log):
     info = _messages(parse_analysis_log, proc, "INFO")
     assert "# local lambda is disabled!" in info
     assert "#3 !!!! DYNAMIC LAMBDA IS DISABLED !!!!" in info
+
+
+# Two blocks of 20 reads in a genome of 10 Mb, without a local lambda:
+# lambda_bg = 40 * 100 / 1e7 = 0.0004, so the 2900 bp without reads have
+# the p-score 3.398. They rank 201 of 3100 and their q-score is
+# 3.398 + log10(201) - log10(3100) = 2.21. No q-score falls to 0, so the
+# lowest p-score keeps its own.
+LOWEST = ["--nomodel", "--extsize", "100", "-g", "10000000", "--keep-dup",
+          "all", "--nolambda"]
+
+
+def _lowest_blocks():
+    return _block(20, start=1000) + _block(20, start=3000)
+
+
+@pytest.mark.parametrize("extra", [[], ["--cutoff-analysis"]],
+                         ids=["plain", "cutoff-analysis"])
+def test_lowest_pscore_keeps_its_qscore(run_macs3, tmp_path, write_bed,
+                                        extra):
+    """At -q 0.05 (1.30) the positions without reads pass the cutoff
+    with their q-score of 2.21, and [0, 3100) is one peak; at -q 0.001
+    (3) they do not, and the two blocks are two peaks. The same with
+    --cutoff-analysis, which builds the table in another function."""
+    bed = write_bed(_lowest_blocks())
+    p20, p0 = _pscore(20, 0.0004), _pscore(0, 0.0004)
+    qtab = _ref_qscores([(p20, 200), (p0, 2900)])
+    assert qtab[p0] == pytest.approx(2.21, abs=0.01)
+    _ok(_cp(run_macs3, ["-t", bed] + LOWEST + ["-q", "0.05"] + extra,
+            tmp_path / "a"))
+    rows = _rows(_out(tmp_path / "a", "t", "_peaks.narrowPeak"))
+    assert [(r[1], r[2]) for r in rows] == [("0", "3100")]
+    assert float(rows[0][8]) == pytest.approx(qtab[p20], rel=1e-5)
+    _ok(_cp(run_macs3, ["-t", bed] + LOWEST + ["-q", "0.001"] + extra,
+            tmp_path / "b"))
+    rows = _rows(_out(tmp_path / "b", "t", "_peaks.narrowPeak"))
+    assert [(r[1], r[2]) for r in rows] == [("1000", "1100"),
+                                            ("3000", "3100")]
+    for r in rows:
+        assert float(r[8]) == pytest.approx(qtab[p20], rel=1e-5)
+
+
+# 30 identical fragments on [1, 201) in a genome of 6000 bp, without a
+# local lambda: lambda_bg = 30 * 200 / 6000 = 1, so the one base without
+# a fragment has the p-score 0.199. That is below 0.3, the lowest cutoff
+# that --cutoff-analysis puts into the table, so it is the last entry of
+# the table with the option too. It ranks 201 of 201 and its q-score is
+# its p-score.
+@pytest.mark.parametrize("extra", [[], ["--cutoff-analysis"]],
+                         ids=["plain", "cutoff-analysis"])
+def test_lowest_pscore_below_the_analysis_cutoffs(run_macs3, tmp_path,
+                                                  write_bedpe, extra):
+    """At -q 0.9 (0.046) the base without a fragment passes the cutoff
+    with its q-score of 0.199, and the peak is [0, 201), with and
+    without --cutoff-analysis."""
+    bedpe = write_bedpe([("chr1", 1, 201)] * 30)
+    p30, p0 = _pscore(30, 1.0), _pscore(0, 1.0)
+    qtab = _ref_qscores([(p30, 200), (p0, 1)])
+    assert qtab[p0] == pytest.approx(0.199, abs=0.001)
+    _ok(_cp(run_macs3, ["-t", bedpe, "-f", "BEDPE", "-g", "6000",
+                        "--keep-dup", "all", "--nolambda", "-q", "0.9"]
+            + extra, tmp_path / "a"))
+    rows = _rows(_out(tmp_path / "a", "t", "_peaks.narrowPeak"))
+    assert [(r[1], r[2]) for r in rows] == [("0", "201")]
+    assert float(rows[0][8]) == pytest.approx(qtab[p30], rel=1e-5)
 
 
 @pytest.mark.parametrize("llocal,lam_lines", [

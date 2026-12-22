@@ -296,6 +296,25 @@ def test_qpois_by_hand(macs3_argparser, tc_files, tmp_path):
     assert q4 == pytest.approx(0.3272, abs=1e-3)
 
 
+def test_qpois_lowest_pscore_keeps_its_qscore(macs3_argparser,
+                                              write_bedgraph, tmp_path):
+    """qpois with N = 2000 bp and no q-score that falls to 0: 5 vs 0.5
+    (1000 bp) has q = p - log10(2000), and 3 vs 0.5 (1000 bp) ranks 1001
+    of 2000, so its q = p + log10(1001) - log10(2000) is above the first
+    one and is capped by it. Both regions have the same q-score and are
+    one line; the lower p-score does not get 0."""
+    t = write_bedgraph([("chr1", 0, 1000, 5), ("chr1", 1000, 2000, 3)],
+                       name="t.bdg")
+    c = write_bedgraph([("chr1", 0, 2000, 0.5)], name="c.bdg")
+    call(macs3_argparser, ["-t", t, "-c", c, "-m", "qpois", "--outdir",
+                           tmp_path, "--o-prefix", "X"])
+    q1 = pscore(5, 0.5) - log10(2000)
+    assert pscore(3, 0.5) + log10(1001) - log10(2000) > q1 > 0
+    assert_rows_match(rows_of(tmp_path / "X_qpois.bdg"),
+                      [("chr1", 0, 2000, q1)], 1e-4)
+    assert q1 == pytest.approx(1.54776, abs=1e-4)
+
+
 def test_ppois_truncates_treatment(macs3_argparser, write_bedgraph,
                                    tmp_path):
     """ppois uses int(treatment + pseudocount): 2.9 scores like 2 and
