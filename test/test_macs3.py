@@ -164,7 +164,7 @@ def test_cli_version(run_macs3):
 
 
 def test_version_constant():
-    assert MACS_VERSION == "3.1.0"
+    assert MACS_VERSION == "3.1.1"
 
 
 def test_cli_no_subcommand(run_macs3):

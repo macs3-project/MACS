@@ -50,7 +50,7 @@ def option(parser, dest):
 # ------------------------------------
 
 @pytest.mark.parametrize("name, value", [
-    ("MACS_VERSION", "3.1.0"),
+    ("MACS_VERSION", "3.1.1"),
     ("MAX_PAIRNUM", 1000),
     ("MAX_LAMBDA", 100000),
     ("FESTEP", 20),

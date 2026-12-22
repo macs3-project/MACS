@@ -1,3 +1,39 @@
+2026-12-03  Tao Liu  <vladimir.liu@gmail.com>
+	MACS 3.1.1
+
+	This release addresses the 18 bugs Jacob Schreiber reported after
+	running approximately 27,000 `macs3` commands.
+	https://github.com/macs3-project/MACS/issues/757
+
+	* Bugs fixed
+
+	1) Fixed singleton FRAG pileups, empty pileups after downsampling,
+	and single-end duplicate filtering on singleton strands. (#798,
+	#799, #805)
+
+	2) Corrected reverse-strand SAM parsing and BAM tag-size inference
+	for short inputs and records without SEQ. (#800, #801, #810)
+
+	3) Fixed BED and BEDPE parsing without a trailing newline and
+	handled empty, header-only, and short text inputs. Improved validation
+	of BAMPE fragments and BEDPE and FRAG coordinates. (#804, #806,
+	#811, #815)
+
+	4) Restored default AUTO format detection in `pileup` and made
+	`callpeak` and `callvar` report mismatched chromosome names with a
+	failure exit status. (#802, #803)
+
+	5) Corrected `callpeak` local background for fragments longer than a
+	local window and for `--llocal 0` without a control. (#807, #809)
+
+	6) Handled empty tracks and sampled fragment sets without division
+	by zero. Commands that require alignments report empty inputs, and
+	`randsample` can write an empty output. (#808)
+
+	7) Fixed `refinepeak` on chromosomes with an empty strand, `callvar`
+	assembly and spliced-read handling, and `hmmratac` validation of
+	fitted and loaded HMMs. (#812, #813, #814)
+
 2026-10-20  Tao Liu  <vladimir.liu@gmail.com>
 	MACS 3.1.0
 
