@@ -9,7 +9,7 @@ import math
 from array import array
 
 import numpy as np
-from scipy.stats import chi2
+from scipy.stats import chi2, false_discovery_control
 
 from MACS3.Signal.BedGraph import (bedGraphTrackII,)
 from MACS3.Signal.ScoreTrack import (ScoreTrackII,)
@@ -917,52 +917,38 @@ def test_bedGraphTrackI_apply_func_error_propagates():
 # ------------------------------------
 # bedGraphTrackI.p2q
 # ------------------------------------
-#
-# Reference: Benjamini-Hochberg on base pairs, as in
-# ScoreTrackII.make_pq_table: p-scores are sorted in decreasing order;
-# a p-score v whose block starts at rank k (1 + bp of all higher
-# p-scores) out of N bp gets q = v + log10(k / N), made monotone and
-# clipped at 0.
 
-def bh_qscores(pscore_lengths):
-    """{pscore: qscore} for a {pscore: total length} dict."""
-    n = sum(pscore_lengths.values())
-    k = 1
-    pre_q = math.inf
-    out = {}
-    for v in sorted(pscore_lengths, reverse=True):
-        q = min(pre_q, v + math.log10(k / n))
-        q = max(q, 0.0)
-        out[v] = q
-        pre_q = q
-        k += pscore_lengths[v]
-    return out
+@pytest.mark.parametrize("scores", [
+    [3.0, 2.0, 1.9, 0.0],
+    [3.0, 2.0, 2.0, 0.0, 3.0, 0.0],
+    [2.0, 1.9, 1.9, 0.0],
+])
+def test_bedGraphTrackI_p2q_matches_bh(scores):
+    t = make_track([(b"chr1", i, i + 1, v) for i, v in enumerate(scores)])
+    expected = false_discovery_control(10.0 ** -np.array(scores), method="bh")
+    t.p2q()
+    ends, values = track_content(t)[b"chr1"]
+    actual = np.repeat(values, np.diff([0] + ends))
+    np.testing.assert_allclose(actual, -np.log10(expected), atol=1e-6)
 
 
 def test_bedGraphTrackI_p2q_single_value():
-    # N = 1000, k = 1: q = 5 - 3 = 2
     t = make_track([(b"chr1", 0, 1000, 5.0)])
-    assert bh_qscores({5.0: 1000}) == {5.0: 2.0}
     assert t.p2q() is None
-    assert track_content(t) == {b"chr1": ([1000], [2.0])}
+    assert track_content(t) == {b"chr1": ([1000], [5.0])}
 
 
 def test_bedGraphTrackI_p2q_low_scores_clip_to_zero_and_merge():
-    # q(10) = 10 - 3 = 7; q(0.5) and q(0.2) are below 0 -> 0, and the
-    # two zero regions are merged
-    t = make_track([(b"chr1", 0, 100, 10.0), (b"chr1", 100, 600, 0.5),
-                    (b"chr1", 600, 1000, 0.2)])
-    ref = bh_qscores({10.0: 100, 0.5: 500, 0.2: 400})
-    assert ref == {10.0: 7.0, 0.5: 0.0, 0.2: 0.0}
+    t = make_track([(b"chr1", 0, 100, 10.0), (b"chr1", 100, 600, 0.1),
+                    (b"chr1", 600, 1000, 0.0)])
     t.p2q()
-    assert track_content(t) == {b"chr1": ([100, 1000], [7.0, 0.0])}
+    assert track_content(t) == {b"chr1": ([100, 1000], [9.0, 0.0])}
 
 
 def test_bedGraphTrackI_p2q_counts_all_chromosomes():
-    # N = 100 + 900 = 1000 over two chromosomes
     t = make_track([(b"chr1", 0, 100, 10.0), (b"chr2", 0, 900, 0.0)])
     t.p2q()
-    assert track_content(t) == {b"chr1": ([100], [7.0]),
+    assert track_content(t) == {b"chr1": ([100], [9.0]),
                                 b"chr2": ([900], [0.0])}
 
 
