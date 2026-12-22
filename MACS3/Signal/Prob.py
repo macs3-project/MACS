@@ -535,9 +535,9 @@ def log10_poisson_cdf_P_large_lambda(k: uint32_t, lbd: float64_t) -> float64_t:
     logx = m*ln_lbd - sum_ln_m
     residue = logx
 
-    while m > 1:
+    while m > 0:
+        logy = logx - ln_lbd + log(m)
         m -= 1
-        logy = logx-ln_lbd+log(m)
         pre_residue = residue
         residue = logspace_add(pre_residue, logy)
         if fabs(pre_residue-residue) < 1e-10:

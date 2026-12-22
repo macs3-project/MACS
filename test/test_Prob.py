@@ -559,6 +559,14 @@ def test_poisson_cdf_log10_upper_finite_where_linear_underflows():
                                                                   abs=1e-4)
 
 
+@pytest.mark.parametrize("n", [1, 2, 10, 100, 1000, 10000])
+@pytest.mark.parametrize("lam", [0.5, 10.0, 1000.0])
+def test_poisson_cdf_log10_lower_matches_reference(n, lam):
+    expected = logsumexp(stats.poisson.logpmf(np.arange(n + 1), lam)) / LN10
+    assert poisson_cdf(n, lam, lower=True, log10=True) == pytest.approx(
+        expected, abs=1e-5)
+
+
 @pytest.mark.parametrize("lam", [0.5, 10.0, 1000.0, 1e5])
 def test_poisson_cdf_log10_lower_n0_is_minus_lambda_over_ln10(lam):
     # P(X <= 0) = exp(-lam), so log10 = -lam / ln(10), rounded to 5 places
