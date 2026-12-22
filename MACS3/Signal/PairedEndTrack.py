@@ -1322,6 +1322,7 @@ class PETrackI:
         k: bytes
         chrnames: set
 
+        percent = min(1.0, max(0.0, percent))
         self.total = 0
         self.length = 0
         self.average_template_length = 0.0
@@ -1388,6 +1389,7 @@ class PETrackI:
         ret_petrackI: PETrackI
         loc: cnp.ndarray
 
+        percent = min(1.0, max(0.0, percent))
         ret_petrackI = PETrackI(anno=self.annotation,
                                 buffer_size=self.buffer_size,
                                 execution_policy=self.execution_policy)

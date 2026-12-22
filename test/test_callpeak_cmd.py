@@ -2158,6 +2158,36 @@ def test_buffer_size_paired_end(run_macs3, tmp_path, make_alignments,
     _same_outputs(tmp_path / "a", tmp_path / "b", "t")
 
 
+def _pe_depth_args(write_bedpe, n_treat):
+    fragment = ("chr1", 10000, 10200)
+    treat = write_bedpe([fragment] * n_treat, name="treat.bedpe")
+    control = write_bedpe([fragment] * 10, name="ctrl.bedpe")
+    return ["-t", treat, "-c", control, "-f", "BEDPE", "--keep-dup", "all",
+            "-g", "100000", "-B"]
+
+
+@pytest.mark.parametrize("n_treat, expected", [(1, 1), (15, 7), (16, 8)])
+def test_pe_down_sample_control_fragments(run_macs3, tmp_path, write_bedpe,
+                                          parse_analysis_log, n_treat, expected):
+    args = _pe_depth_args(write_bedpe, n_treat) + ["--down-sample", "--seed", "3"]
+    proc = _ok(_cp(run_macs3, args, tmp_path / "out"))
+    info = _messages(parse_analysis_log, proc, "INFO")
+    assert f"#3 {expected} fragments from control are kept" in info
+
+
+@pytest.mark.parametrize("scale_to", ["small", "large"])
+@pytest.mark.parametrize("n_treat", [15, 20, 25])
+def test_pe_spmr_treatment_area(run_macs3, tmp_path, write_bedpe, scale_to,
+                                n_treat):
+    args = _pe_depth_args(write_bedpe, n_treat) + ["--SPMR", "--scale-to", scale_to]
+    out = tmp_path / "out"
+    _ok(_cp(run_macs3, args, out))
+    rows = _rows(_out(out, "t", "_treat_pileup.bdg"))
+    area = sum((int(end) - int(start)) * float(value)
+               for _, start, end, value in rows)
+    assert area == pytest.approx(200 * 1e6)
+
+
 def test_pe_without_control_lambda(run_macs3, tmp_path, write_bedpe):
     # 10 fragments [10000, 10200): length 2000, lambda_bg = 2000 / 1e5 =
     # 0.02; local lambda: windows of 10000 bp around both ends, scaled by

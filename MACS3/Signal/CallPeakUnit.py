@@ -3347,11 +3347,11 @@ class CallerFromAlignments:
 
         if self.save_SPMR:
             if self.treat_scaling_factor == 1:
-                # in this case, control has been asked to be scaled to depth of treatment
-                denominator = self.treat.total/1e6
+                denominator = self.treat.total / 1e6
+            elif self.PE_mode:
+                denominator = 2 * self.ctrl.total / 1e6
             else:
-                # in this case, treatment has been asked to be scaled to depth of control
-                denominator = self.ctrl.total/1e6
+                denominator = self.ctrl.total / 1e6
         else:
             denominator = 1.0
 
