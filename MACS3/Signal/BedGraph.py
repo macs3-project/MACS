@@ -913,22 +913,14 @@ class bedGraphTrackI:
         pqtable: dict = {}
         pre_p: cython.long
         this_p: cython.long
-        # pre_l: cython.long
-        # l: cython.long
         i: cython.long
-        nhcal: cython.long = 0
         N: cython.long
         k: cython.long
         this_l: cython.long
         this_v: cython.float
-        # pre_v: cython.float
         v: cython.float
-        q: cython.float
-        pre_q: cython.float
-        f: cython.float
-        unique_values: list
+        q: cython.double = 0.0
 
-        # calculate frequencies of each p-score
         for chrom in sorted(self.get_chr_names()):
             pre_p = 0
 
@@ -947,32 +939,13 @@ class bedGraphTrackI:
                     pvalue_stat[this_v] = this_l
                 pre_p = this_p
 
-            # nhcal += len(pos_array)
-
-        # nhval = 0
-
-        N = sum(pvalue_stat.values())  # total length
-        k = 1                          # rank
-        f = -log10(N)
-        # pre_v = -2147483647
-        # pre_l = 0
-        pre_q = 2147483647              # save the previous q-value
-
-        # calculate qscore for each pscore
-        pqtable = {}
-        unique_values = sorted(pvalue_stat.keys(), reverse=True)
-        for i in range(len(unique_values)):
-            v = unique_values[i]
-            # l = pvalue_stat[v]
-            q = v + (log10(k) + f)
-            q = max(0, min(pre_q, q))           # make q-score monotonic
+        N = sum(pvalue_stat.values())
+        k = N
+        for v in sorted(pvalue_stat):
+            q = max(q, v + log10(k / cython.cast(cython.double, N)))
             pqtable[v] = q
-            # pre_v = v
-            pre_q = q
-            # k += l
-            nhcal += 1
+            k -= pvalue_stat[v]
 
-        # convert pscore to qscore
         for chrom in sorted(self.get_chr_names()):
             [pos_array, pscore_array] = self.__data[chrom]
 

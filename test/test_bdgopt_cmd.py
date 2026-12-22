@@ -191,16 +191,25 @@ def test_empty_input(macs3_argparser, tmp_path):
 
 def test_p2q_single_enriched_value(macs3_argparser, write_bedgraph,
                                    tmp_path):
-    """p2q (the default -m) with N = 1000 bp: the top p-score 10 has rank
-    1, q = 10 + log10(1) - log10(1000) = 7; 0.5 and 0 give q <= 0 -> 0,
-    and the two zero blocks on chr1 merge. -p is not needed."""
     bdg = write_bedgraph([("chr1", 0, 100, 10), ("chr1", 100, 200, 0.5),
                           ("chr1", 200, 500, 0), ("chr2", 0, 500, 0)],
                          name="p.bdg")
     call(macs3_argparser, ["-i", bdg, "--outdir", tmp_path, "-o", "q.bdg"])
     assert lines(tmp_path / "q.bdg") == [
-        track("p2q"), "chr1\t0\t100\t7.00000", "chr1\t100\t500\t0.00000",
+        track("p2q"), "chr1\t0\t100\t9.00000", "chr1\t100\t500\t0.00000",
         "chr2\t0\t500\t0.00000"]
+
+
+@pytest.mark.parametrize("end, expected", [(2, "1.72391"), (3, "1.77506")])
+def test_p2q_bh_merges_equal_qscores(macs3_argparser, write_bedgraph,
+                                     tmp_path, end, expected):
+    bdg = write_bedgraph([("chr1", 0, 1, 2), ("chr1", 1, end, 1.9),
+                          ("chr1", end, end + 1, 0)], name="p.bdg")
+    call(macs3_argparser, ["-i", bdg, "-m", "p2q", "--outdir", tmp_path,
+                           "-o", "q.bdg"])
+    assert lines(tmp_path / "q.bdg") == [
+        track("p2q"), f"chr1\t0\t{end}\t{expected}",
+        f"chr1\t{end}\t{end + 1}\t0.00000"]
 
 
 def test_p2q_explicit_method_ignores_param(macs3_argparser, write_bedgraph,
