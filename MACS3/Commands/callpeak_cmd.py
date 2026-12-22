@@ -249,7 +249,8 @@ def _run(options):
                     warn("#3 Your results may not be reproducible due to the random sampling!")
                 else:
                     info("#3 Random seed (%d) is used." % options.seed)
-                control.sample_num(t1, options.seed)
+                target = max(1, t1 // 2) if options.PE_MODE else t1
+                control.sample_num(target, options.seed)
                 info("#3 %d %ss from control are kept", control.total, tag)
             # set options.tocontrol although it would;t matter now
             options.tocontrol = False

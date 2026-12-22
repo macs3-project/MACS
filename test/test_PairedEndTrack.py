@@ -857,6 +857,14 @@ def test_petrackI_sample_percent_copy_logs_seed(caplog):
         for r in caplog.records)
 
 
+def test_petrackI_oversampling_preserves_fragments():
+    frags = sample_pe_frags()
+    pe = build_pe(frags)
+    check_pe_sampled(pe.sample_percent_copy(1.5, seed=2), frags, 1.0)
+    pe.sample_num(2 * len(frags), seed=2)
+    check_pe_sampled(pe, frags, 1.0)
+
+
 @pytest.mark.parametrize("samplesize", [10, 23, 69])
 def test_petrackI_sample_num(samplesize):
     frags = sample_pe_frags()
